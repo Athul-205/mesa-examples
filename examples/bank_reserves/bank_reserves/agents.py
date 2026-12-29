@@ -9,6 +9,8 @@ Author of NetLogo code:
     Northwestern University, Evanston, IL.
 """
 
+import math
+
 from mesa.discrete_space import CellAgent
 
 
@@ -104,20 +106,9 @@ class Person(CellAgent):
                     """if i have savings, withdraw all of it to reduce my
                     negative balance in my wallet"""
                     self.withdraw_from_savings(self.savings)
-                # record how much money the bank can loan out right now
-                temp_loan = self.bank.bank_to_loan
-                """check if the bank can loan enough money to cover the
-                   remaining negative balance in my wallet"""
-                if temp_loan >= (self.wallet * -1):
-                    """if the bank can loan me enough money to cover
-                    the remaining negative balance in my wallet, take out a
-                    loan for the remaining negative balance"""
-                    self.take_out_loan(self.wallet * -1)
-                else:
-                    """if the bank cannot loan enough money to cover the negative
-                    balance of my wallet, then take out a loan for the
-                    total amount the bank can loan right now"""
-                    self.take_out_loan(temp_loan)
+                loan_amount = min(max(0, self.bank.bank_to_loan), -self.wallet)
+                if loan_amount > 0:
+                    self.take_out_loan(loan_amount)
         else:
             """if i have money in my wallet from trading with customer, deposit
             it to my savings in the bank"""
@@ -144,6 +135,7 @@ class Person(CellAgent):
         self.savings += amount
         # increase bank deposits
         self.bank.deposits += amount
+        self.bank.bank_balance()
 
     # part of balance_books()
     def withdraw_from_savings(self, amount):
@@ -152,28 +144,39 @@ class Person(CellAgent):
         self.savings -= amount
         # decrease bank deposits
         self.bank.deposits -= amount
+        self.bank.bank_balance()
 
     # part of balance_books()
     def repay_a_loan(self, amount):
         # take money from my wallet to pay off all or part of a loan
         self.loans -= amount
         self.wallet -= amount
-        # increase the amount the bank can loan right now
-        self.bank.bank_to_loan += amount
         # decrease the bank's outstanding loans
         self.bank.bank_loans -= amount
+        self.bank.bank_balance()
 
     # part of balance_books()
     def take_out_loan(self, amount):
         """Borrow from the bank to put money in my wallet, and increase my
         outstanding loans
         """
+        if not math.isfinite(amount):
+            raise ValueError("Loan amount must be finite.")
+        if amount < 0:
+            raise ValueError("Loan amount must not be negative.")
+        if amount == 0:
+            return
+        self.bank.bank_balance()
+        if amount > -self.wallet:
+            raise ValueError("Loan amount must not exceed the borrower's deficit.")
+        if amount > max(0, self.bank.bank_to_loan):
+            raise ValueError("Loan amount must not exceed available bank capacity.")
+
         self.loans += amount
         self.wallet += amount
-        # decresae the amount the bank can loan right now
-        self.bank.bank_to_loan -= amount
         # increase the bank's outstanding loans
         self.bank.bank_loans += amount
+        self.bank.bank_balance()
 
     def step(self):
         # move to a cell in my Moore neighborhood
